@@ -56,3 +56,6 @@ npm-debug.log*
 # Gravações de microfone podem ser grandes e conter sua voz.
 *.wav
 *.mp3
+
+# Modelos de fala locais (voice/local_speech.py)
+backend/models/

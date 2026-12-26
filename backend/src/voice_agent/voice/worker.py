@@ -4,43 +4,29 @@ import psycopg
 from datetime import datetime
 
 from livekit import agents
-from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, tts, TurnHandlingOptions, InterruptionOptions
-from livekit.plugins import deepgram, fishaudio, openai
+from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions, InterruptionOptions
+from livekit.plugins import openai
 
 from voice_agent.agent.prompt import CLINIC_NAME, build_instructions
 from voice_agent.domain.business_hours import CLINIC_TZ
+from voice_agent.voice.local_speech import PiperTTS, WhisperSTT, load_piper, load_whisper
 from voice_agent.voice.logging_context import add_conversation_id, start_call_logs
 from voice_agent.voice.recording import ConversationRecorder
 from .tools import build_tools
 
 
-OPENAI_MODEL = os.environ["OPENAI_MODEL"]
+NVIDIA_MODEL = os.environ["NVIDIA_MODEL"]
 DATABASE_URL = os.environ["DATABASE_URL"]
 
-# Voz feminina em português da biblioteca da Fish Audio ("voz feminina", calma e
-# profissional). O modelo "-free" não gasta crédito de API (ADR #3).
-FISH_VOICE_ID = "43cb828c735a4ef680599f4409e94004"
 
-
-def build_tts() -> tts.FallbackAdapter:
-    """Voz da recepcionista: Fish Audio, com a OpenAI de reserva.
-
-    Em 16/12/2026 a cota da ElevenLabs acabou no meio de uma ligação e ela ficou
-    muda: o texto saía da LLM, mas nenhum áudio. O FallbackAdapter tenta a
-    primeira voz da lista; se ela falhar ANTES de tocar áudio (cota, chave,
-    rede), ele passa para a próxima sozinho, na mesma frase. Se falhar no meio
-    da frase, ele não troca (repetiria o que o paciente já ouviu): a frase
-    acaba ali e a próxima já sai pela reserva.
-    """
-    return tts.FallbackAdapter(
-        [
-            fishaudio.TTS(model="s2.1-pro-free", voice_id=FISH_VOICE_ID),
-            openai.TTS(
-                model="gpt-4o-mini-tts",
-                voice="coral",
-                instructions="Fale em português do Brasil, como uma recepcionista simpática e calma.",
-            ),
-        ]
+def build_llm() -> openai.LLM:
+    """LLM da recepcionista: um modelo do NVIDIA NIM, pela API Chat Completions."""
+    return openai.LLM(
+        model=NVIDIA_MODEL,
+        base_url="https://integrate.api.nvidia.com/v1",
+        api_key=os.environ["NVIDIA_API_KEY"],
+        # Sem raciocínio: numa ligação, cada segundo de silêncio conta.
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
 
 
@@ -53,6 +39,15 @@ class Receptionist(Agent):
 
 server = AgentServer(num_idle_processes=1)
 
+
+def prewarm(proc: agents.JobProcess) -> None:
+    """Carrega os modelos de fala antes da ligação, para o paciente não esperar."""
+    load_whisper()
+    load_piper()
+
+
+server.setup_fnc = prewarm
+
 @server.rtc_session(agent_name="receptionist")
 async def entrypoint(ctx: agents.JobContext):
     start_call_logs(ctx)
@@ -62,11 +57,14 @@ async def entrypoint(ctx: agents.JobContext):
     
     agent = Receptionist(conn)
     session = AgentSession(
-        stt=deepgram.STT(model="nova-3", language="pt-BR", smart_format=True),
-        llm=openai.responses.LLM(model=OPENAI_MODEL, store=False, reasoning={"effort": "low"}),
-        tts=build_tts(),
+        stt=WhisperSTT(),
+        llm=build_llm(),
+        tts=PiperTTS(),
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(version="v1-mini"),
+            # O Whisper local entrega o texto ~1 s depois da fala; com o padrão (0,5 s)
+            # o turno fechava antes do texto chegar.
+            endpointing={"min_delay": 1.0},
             interruption = InterruptionOptions(mode = "vad", min_words=2),
         ),
         max_tool_steps=5

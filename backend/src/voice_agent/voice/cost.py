@@ -45,6 +45,16 @@ PRICES: dict[tuple[str, str], Price] = {
         cache_write_per_million=Decimal("0.125"),
         output_per_million=Decimal("0.50"),
     ),
+    # Endpoint gratuito de teste do NVIDIA NIM (worker.build_llm).
+    ("integrate.api.nvidia.com", "qwen/qwen4-35b-a3b"): LLMPrice(
+        input_per_million=Decimal("0"),
+        cached_input_per_million=Decimal("0"),
+        cache_write_per_million=Decimal("0"),
+        output_per_million=Decimal("0"),
+    ),
+    # Fala local (voice/local_speech.py): roda nesta máquina, sem custo por uso.
+    ("local", "whisper-base"): STTPrice(per_minute=Decimal("0")),
+    ("local", "pt_BR-faber-medium"): TTSPrice(per_thousand_chars=Decimal("0")),
     ("ElevenLabs", "eleven_v4_turbo"): TTSPrice(per_thousand_chars=Decimal("0.04")),
     # Voz desde 16/12/2026 (worker.build_tts): a Fish no modelo grátis, a OpenAI de reserva.
     ("FishAudio", "s2.1-pro-free"): TTSPrice(per_thousand_chars=Decimal("0")),

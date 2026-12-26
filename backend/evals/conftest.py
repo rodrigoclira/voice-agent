@@ -11,14 +11,11 @@ import pytest_asyncio
 from fake_clinic import FakeClinic
 from livekit.agents import AgentSession, mock_tools
 from livekit.agents.utils import http_context
-from livekit.plugins import openai
 
 from voice_agent.domain.business_hours import CLINIC_TZ
-from voice_agent.voice.worker import Receptionist
+from voice_agent.voice.worker import Receptionist, build_llm
 
 NOW = datetime(2026, 12, 14, 10, 0, tzinfo=CLINIC_TZ)  # segunda-feira, 10h
-MODEL = os.environ["OPENAI_MODEL"]
-EFFORT = os.environ.get("EVAL_EFFORT", "low")
 SAMPLES = int(os.environ.get("EVAL_SAMPLES", "1"))
 TEMPOS = []  # segundos até a primeira palavra, uma medida por resposta
 
@@ -36,16 +33,14 @@ def clinic():
 
 @pytest_asyncio.fixture
 async def judge(http):
-    async with openai.responses.LLM(model=MODEL, store=False) as llm:
+    async with build_llm() as llm:
         yield llm
 
 
 @pytest_asyncio.fixture
 async def session(http, clinic):
     async with (
-        openai.responses.LLM(
-            model=MODEL, store=False, reasoning={"effort": EFFORT}
-        ) as llm,
+        build_llm() as llm,
         AgentSession(llm=llm, max_tool_steps=5) as session,
     ):
         mock_tools(Receptionist, clinic.tools(), session=session)
@@ -76,7 +71,7 @@ def pytest_terminal_summary(terminalreporter):
         terminalreporter.write_line(f"{nome:<32} {certos}/{total}")
 
     if TEMPOS:
-        terminalreporter.section(f"tempo até a primeira palavra (esforço {EFFORT})")
+        terminalreporter.section("tempo até a primeira palavra")
         terminalreporter.write_line(
             f"mediana {median(TEMPOS):.2f}s   pior {max(TEMPOS):.2f}s   respostas {len(TEMPOS)}"
         )

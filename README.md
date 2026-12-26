@@ -78,7 +78,7 @@ sem o LiveKit. A voz usada é um modelo gratuito.
 ## Rodar na sua máquina
 
 Você precisa de [uv](https://docs.astral.sh/uv/), Node.js, Docker, a CLI do Supabase e contas no
-LiveKit Cloud, Deepgram, OpenAI, Fish Audio e Supabase.
+LiveKit Cloud, NVIDIA e Supabase.
 
 **1. Banco.** Na raiz do repositório, conecte o seu projeto do Supabase e aplique as migrações:
 
@@ -87,15 +87,26 @@ supabase link
 supabase db push --include-seed
 ```
 
-**2. API e agente de voz.** Copie o arquivo de exemplo e preencha as chaves:
+**2. API e agente de voz.** Copie o arquivo de exemplo, preencha as chaves e baixe os modelos de
+fala (só na primeira vez):
 
 ```bash
 cd backend
 cp .env.example .env
-docker compose up --build
+uv run python -m voice_agent.voice.local_speech
 ```
 
-Em `OPENAI_MODEL`, o projeto usa `gpt-6-luna`. O painel só abre com uma `ADMIN_API_KEY` definida.
+Suba a API e o agente, cada um em um terminal, dentro de `backend`:
+
+```bash
+uv run --env-file .env uvicorn voice_agent.api.app:create_app --factory --port 8000
+uv run --env-file .env python -m livekit.agents start src/voice_agent/voice/worker.py --log-level INFO
+```
+
+A recepcionista responde com um modelo da NVIDIA (`NVIDIA_API_KEY` e `NVIDIA_MODEL`) e ouve e fala
+na sua máquina, com Whisper e Piper. A imagem do Docker ainda não inclui os modelos de fala, então o
+`docker compose` não serve para o agente. A `OPENAI_API_KEY` só serve para o `scripts/chat.py`. O
+painel só abre com uma `ADMIN_API_KEY` definida.
 
 Use um projeto do LiveKit só seu para desenvolver. O agente local se registra no projeto do `.env`
 e pode atender ligações de verdade.
@@ -115,7 +126,7 @@ Abra http://localhost:3000.
 
 ```bash
 uv run pytest -q                                              # testes comuns
-EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q         # evals, usam a chave da OpenAI
+EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q         # evals, usam a chave da NVIDIA
 ```
 
 ## Onde está cada coisa

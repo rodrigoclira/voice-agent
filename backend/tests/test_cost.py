@@ -167,6 +167,9 @@ def test_tabela_real_tem_os_modelos_do_worker():
     assert PRICES_AS_OF == date(2026, 12, 10)
     assert isinstance(PRICES[("Deepgram", "nova-3")], STTPrice)
     assert isinstance(PRICES[("api.openai.com", "gpt-6-luna")], LLMPrice)
+    assert isinstance(PRICES[("integrate.api.nvidia.com", "qwen/qwen4-35b-a3b")], LLMPrice)
+    assert isinstance(PRICES[("local", "whisper-base")], STTPrice)
+    assert isinstance(PRICES[("local", "pt_BR-faber-medium")], TTSPrice)
     assert isinstance(PRICES[("ElevenLabs", "eleven_v4_turbo")], TTSPrice)
 
 
