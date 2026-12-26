@@ -75,7 +75,7 @@ Medidos em 25/12/2026, num notebook com um Intel i7-10510U, sem placa de vídeo:
 |---|---|
 | Transcrever uma frase (Whisper `base`) | cerca de 0,7 s |
 | Gerar a voz de uma frase (Piper) | cerca de 0,15 s |
-| Tempo até ela começar a responder, nas ligações de teste | em geral de 3 a 6 s; o pior caso foi quase 10 s |
+| Tempo até ela começar a responder, nas ligações de teste | em geral de 3 a 6 s; com lentidão na NVIDIA, chegou a cerca de 20 s |
 | Custo por ligação | zero |
 
 São poucas ligações, feitas com uma voz sintética. A maior parte da espera é o serviço gratuito da
@@ -181,8 +181,8 @@ EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q         # evals, usam a ch
 
 ## Limites conhecidos
 
-- **Telefone por voz:** o Whisper `base` erra alguns números, principalmente com dígitos repetidos.
-  Confira o número quando ela repetir.
+- **Números por voz:** o Whisper `base` erra alguns telefones, principalmente com dígitos repetidos, e
+  às vezes datas: "vinte e oito" já virou "20 e 8", e ela procurou o dia 8. Confira o que ela repetir.
 - **Serviço gratuito:** a NVIDIA limita as chamadas por minuto e às vezes demora. Várias ligações ao
   mesmo tempo podem deixá-la muda.
 - **Sem deploy:** a imagem do Docker ainda não inclui os modelos de fala.
