@@ -4,8 +4,11 @@ Uma recepcionista de IA que conversa por voz, no navegador. O paciente fala, e e
 os horários, marca, remarca ou cancela a consulta e confirma tudo em voz alta.
 
 É um projeto de estudo de engenharia de software e de IA, com uma clínica fictícia.
-Está no ar em [agente-voz-ten.vercel.app](https://agente-voz-ten.vercel.app). Depois de um
-tempo sem uso, a primeira ligação pode levar até 20 segundos para começar.
+
+Este repositório é um fork do [projeto de Rafael Rocha](https://github.com/rafaelrch/voice-agent),
+adaptado para rodar de graça na sua máquina: a transcrição e a voz são locais, e a única chave
+externa é a da NVIDIA, que é gratuita. A versão original, com Deepgram, OpenAI e Fish Audio, está
+no ar em [agente-voz-ten.vercel.app](https://agente-voz-ten.vercel.app).
 
 ## O que ela faz
 
@@ -22,9 +25,9 @@ flowchart LR
     N["Navegador<br>Next.js"] -->|pede um token| A["API<br>FastAPI"]
     N <-->|áudio| L["LiveKit"]
     L <-->|áudio| W["Worker<br>LiveKit Agents"]
-    W --> S["Deepgram<br>fala em texto"]
-    W --> O["OpenAI<br>decide e responde"]
-    W --> F["Fish Audio<br>texto em fala"]
+    W --> S["Whisper<br>fala em texto"]
+    W --> O["Qwen na NVIDIA<br>decide e responde"]
+    W --> F["Piper<br>texto em fala"]
     W --> B[("Postgres<br>Supabase")]
     A --> B
 ```
@@ -35,13 +38,14 @@ modelo ou o código erre.
 
 | Peça | Tecnologia | Onde roda |
 |---|---|---|
-| Site | Next.js, React, Tailwind | Vercel |
-| API | Python, FastAPI | Railway |
-| Agente de voz | Python, LiveKit Agents | LiveKit Cloud |
-| Fala em texto | Deepgram Nova-3 | API externa |
-| Modelo | OpenAI | API externa |
-| Texto em fala | Fish Audio, com a voz da OpenAI de reserva | API externa |
-| Banco | Postgres | Supabase |
+| Site | Next.js, React, Tailwind | Sua máquina |
+| API | Python, FastAPI | Sua máquina |
+| Agente de voz | Python, LiveKit Agents | Sua máquina |
+| Áudio em tempo real | LiveKit | Sua máquina, em Docker |
+| Fala em texto | Whisper `base` | Sua máquina, no processador |
+| Modelo | Qwen4 35B, pelo NVIDIA NIM | API externa, gratuita para testes |
+| Texto em fala | Piper, voz `faber` | Sua máquina, no processador |
+| Banco | Postgres (Supabase) | Sua máquina, em Docker |
 
 ## Como o comportamento é testado
 
@@ -52,7 +56,7 @@ Há dois tipos de teste:
   fez, e outra LLM confere o que ela disse. Rodam à mão quando o prompt, uma ferramenta ou o
   modelo muda.
 
-Um exemplo do que os evals mostraram: ela dizia que não havia horário no domingo, quando a clínica
+Um exemplo do que os evals mostraram, na versão original com o `gpt-6-luna`: ela dizia que não havia horário no domingo, quando a clínica
 nem abre. A primeira correção resolveu isso e piorou outra conversa. Mudar a mesma linha de lugar
 no prompt resolveu as duas.
 
@@ -65,15 +69,18 @@ Todos os casos e resultados estão em [backend/evals](backend/evals/README.md).
 
 ## Números
 
+Medidos em 25/12/2026, num notebook com um Intel i7-10510U, sem placa de vídeo:
+
 | O quê | Valor |
 |---|---|
-| Tempo até ela responder, antes dos ajustes (mediana) | 2,9 s |
-| Tempo até ela responder, na ligação de agendamento de 24/12/2026 (mediana) | 1,7 s |
-| Custo dessa ligação, de 146 s | 1,3 centavo de dólar |
+| Transcrever uma frase (Whisper `base`) | cerca de 0,7 s |
+| Gerar a voz de uma frase (Piper) | cerca de 0,15 s |
+| Tempo até ela começar a responder, nas ligações de teste | em geral de 3 a 6 s; o pior caso foi quase 10 s |
+| Custo por ligação | zero |
 
-São medições de ligações isoladas, não uma média de uso. Entre as duas, mudaram o esforço de
-raciocínio do modelo e o serviço de voz. O custo soma transcrição, modelo e voz a preço de tabela,
-sem o LiveKit. A voz usada é um modelo gratuito.
+São poucas ligações, feitas com uma voz sintética. A maior parte da espera é o serviço gratuito da
+NVIDIA. Na versão original, com serviços pagos, a mediana foi de 1,7 s e uma ligação de 146 s custou
+1,3 centavo de dólar.
 
 ## Rodar na sua máquina
 
@@ -169,11 +176,16 @@ EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q         # evals, usam a ch
 | [frontend](frontend) | A página da ligação e o painel |
 | [supabase](supabase) | Migrações e dados iniciais |
 | [experiments](experiments) | Medições feitas antes de escolher cada serviço |
-| [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | Arquitetura e as 29 decisões, com o motivo de cada uma |
+| [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | Arquitetura e as 29 decisões da versão original, com o motivo de cada uma |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | O passo a passo do projeto, fase por fase |
 
 ## Limites conhecidos
 
+- **Telefone por voz:** o Whisper `base` erra alguns números, principalmente com dígitos repetidos.
+  Confira o número quando ela repetir.
+- **Serviço gratuito:** a NVIDIA limita as chamadas por minuto e às vezes demora. Várias ligações ao
+  mesmo tempo podem deixá-la muda.
+- **Sem deploy:** a imagem do Docker ainda não inclui os modelos de fala.
 - **Identidade:** o telefone é a única identificação. Quem souber o número de um paciente consegue
   mexer na consulta dele. Por isso, não serve para uma clínica real como está.
 - **Feriados:** ela só conhece os dias da semana, então oferece horário no Natal.
@@ -186,7 +198,8 @@ por telefone.
 ## Privacidade
 
 A recepcionista avisa no início que a conversa é registrada. As transcrições são apagadas depois
-de 90 dias. Como é uma demonstração, não use dados reais.
+de 90 dias. O áudio não sai da sua máquina, mas o texto da conversa vai para a NVIDIA. Como é uma
+demonstração, não use dados reais.
 
 ## Crédito
 
