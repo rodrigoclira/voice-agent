@@ -77,41 +77,70 @@ sem o LiveKit. A voz usada é um modelo gratuito.
 
 ## Rodar na sua máquina
 
-Você precisa de [uv](https://docs.astral.sh/uv/), Node.js, Docker, a CLI do Supabase e contas no
-LiveKit Cloud, NVIDIA e Supabase.
+Você precisa de [uv](https://docs.astral.sh/uv/), Node.js, Docker e uma chave gratuita da NVIDIA.
+O banco, o LiveKit, a transcrição e a voz rodam no seu computador, sem conta e sem chave.
 
-**1. Banco.** Na raiz do repositório, conecte o seu projeto do Supabase e aplique as migrações:
+**1. Banco e LiveKit.** Na raiz do repositório:
 
 ```bash
-supabase link
-supabase db push --include-seed
+npx supabase db start
+docker run -d --name agente-voz-livekit --network host livekit/livekit-server:latest --dev
 ```
 
-**2. API e agente de voz.** Copie o arquivo de exemplo, preencha as chaves e baixe os modelos de
-fala (só na primeira vez):
+O primeiro comando já aplica as migrações e os dados iniciais. O `--network host` foi testado no Linux.
+Nas próximas vezes, suba o LiveKit com `docker start agente-voz-livekit`.
+
+**2. Variáveis do backend.** Crie o arquivo:
 
 ```bash
 cd backend
 cp .env.example .env
+```
+
+Abra o `backend/.env` e preencha assim, sem aspas e sem espaços em volta do `=`:
+
+| Variável | O que colocar |
+|---|---|
+| `NVIDIA_API_KEY` | **A sua chave.** Crie em [build.nvidia.com](https://build.nvidia.com), em API Keys. Começa com `nvapi-` |
+| `NVIDIA_MODEL` | `qwen/qwen4-35b-a3b` (já vem preenchida) |
+| `ADMIN_API_KEY` | **Uma senha criada por você**, com 32 caracteres ou mais. É a senha do painel `/admin` |
+| `LIVEKIT_URL` | `ws://127.0.0.1:7880` |
+| `LIVEKIT_API_KEY` | `devkey` |
+| `LIVEKIT_API_SECRET` | `secret` |
+| `DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
+| `APP_TIMEZONE` | `America/Sao_Paulo` (já vem preenchida) |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` (já vem preenchida) |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Deixe vazias. Só o `scripts/chat.py` usa |
+| `DEEPGRAM_API_KEY` | Deixe vazia. Só o `experiments/deepgram` usa |
+| `ELEVEN_API_KEY` | Deixe vazia. Nada usa |
+
+Para gerar a `ADMIN_API_KEY`:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Os valores do LiveKit e do banco são os padrões de desenvolvimento e só servem na sua máquina. O
+`.env` está no `.gitignore`: nunca coloque as suas chaves no `.env.example` nem no git.
+
+**3. API e agente de voz.** Dentro de `backend`, baixe os modelos de fala (só na primeira vez, cerca
+de 210 MB):
+
+```bash
 uv run python -m voice_agent.voice.local_speech
 ```
 
-Suba a API e o agente, cada um em um terminal, dentro de `backend`:
+Depois, suba a API e o agente, cada um em um terminal:
 
 ```bash
 uv run --env-file .env uvicorn voice_agent.api.app:create_app --factory --port 8000
 uv run --env-file .env python -m livekit.agents start src/voice_agent/voice/worker.py --log-level INFO
 ```
 
-A recepcionista responde com um modelo da NVIDIA (`NVIDIA_API_KEY` e `NVIDIA_MODEL`) e ouve e fala
-na sua máquina, com Whisper e Piper. A imagem do Docker ainda não inclui os modelos de fala, então o
-`docker compose` não serve para o agente. A `OPENAI_API_KEY` só serve para o `scripts/chat.py`. O
-painel só abre com uma `ADMIN_API_KEY` definida.
+Ao mudar o `.env`, reinicie os dois. O `docker compose` não serve para esta configuração: a imagem
+não inclui os modelos de fala e, dentro dela, `127.0.0.1` não alcança o banco nem o LiveKit.
 
-Use um projeto do LiveKit só seu para desenvolver. O agente local se registra no projeto do `.env`
-e pode atender ligações de verdade.
-
-**3. Site.** Em outro terminal, a partir da raiz:
+**4. Site.** Em outro terminal, a partir da raiz:
 
 ```bash
 cd frontend
@@ -120,7 +149,9 @@ npm ci
 npm run dev
 ```
 
-Abra http://localhost:3000.
+O `.env.local` não precisa de mudanças: a `NEXT_PUBLIC_API_URL` já vem como `http://localhost:8000`.
+
+Abra http://localhost:3000 e permita o microfone.
 
 **Testes.** Dentro de `backend`:
 
